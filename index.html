@@ -114,6 +114,7 @@ body.authed #loginGate{display:none;}
 .day-group{margin-bottom:18px;}
 .day-title{display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;padding-bottom:6px;border-bottom:1px dashed var(--border);}
 .day-title .today-flag{background:var(--accent);color:#fff;padding:1px 8px;border-radius:20px;font-size:10px;text-transform:none;letter-spacing:0;}
+.holiday-banner{background:rgba(234,179,8,.12);border:1px dashed #eab308;color:var(--text-1);font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:10px;margin-bottom:10px;}
 .cards-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;}
 .card{border:1px solid var(--border);border-radius:12px;padding:12px 13px;background:var(--panel-2);position:relative;overflow:hidden;}
 .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;}
@@ -679,8 +680,8 @@ tr:last-child td{border-bottom:none;}
 })();
 
 // ---------------- DATA ----------------
-const LAST_UPDATE = "Atualização solicitada por Karina (01/12/2026 11:37): CLOSERES — adicionados 2 relatórios retroativos de 30/11 enviados hoje após pedido no grupo: Assucena (3 transplantes — Lisonel 13.900, Aloísio 9k e Março/Marco 11k, ambos 2º transplante — + 1 tratamento) e João Pedro (1 transplante — Fabrício/Jordana 12.500 em 10x). Nenhum outro relatório novo ou retroativo localizado (busca por 'Relatório' no grupo). BARRA — mensagem explícita de Fabi (10:25): 'Paciente do dia 08 foi pro dia 17 por conta da viagem do trabalho' — Carlos Guilherme (id 2122) Reagendado/activeCount:false e novo registro no dia 17/12 (id 2128; repostagem escreve 'Carlos Henrique', nome a confirmar). Repostagem reeditada às 11:32 ('Colocando informações paga'): Cláudio Jr. (id 2121, 19/12) passa a Confirmado. Correção: Fernando Lima Nascimento (id 2127, 15/12) passa a Confirmado pelo precedente 'Dia N ok'. BOTAFOGO DEZEMBRO e GOIÂNIA: sem mensagens novas desde a verificação das 09:35. Pendência anterior mantida: Paulo Zini Magrassi (id 1334, 21/12) segue sem justificativa para ter saído da agenda.";
-const LAST_UPDATE_TS = "01/12/2026 11:37", TODAY = "2026-12-01";
+const LAST_UPDATE = "Atualização solicitada por Karina (01/12/2026 17:33): configurados feriados/dias sem expediente cirúrgico de dezembro/2026 — dia 23 (Confraternização) para Botafogo e Barra (Goiânia segue operando normalmente nesse dia, conforme pedido explícito de Karina), e dias 24 e 25 (Natal) e 31 (Ano Novo) para Botafogo, Barra e Goiânia. Esses dias passam a aparecer na agenda (aba Agenda) com aviso visual de feriado — sem criar, remover ou alterar nenhum registro de cirurgia existente nos arrays surgeriesDezembro/surgeriesBarraDezembro/surgeriesGoianiaDezembro (conferido: só havia 1 cirurgia real marcada em algum desses 4 dias, Valdir Fernandes de Oliveira id 3132 em 23/12 na Goiânia, consistente com a filial continuar operando nesse dia). Em paralelo, esses mesmos dias foram excluídos do cálculo de dias úteis usado na capacidade mensal de vendas (monthlySalesCapacity) e na meta individual dos closers (renderVendasCloserGoalsGeneric): nova função businessDaysForBranch(year,monthIdx,daysInMonth,branch) conta dias úteis (seg-sáb) excluindo, por filial, as datas listadas em HOLIDAYS_DEZ_2026 (branchGoalsFor zera a meta da(s) filial(is) afetada(s) naquela data específica, o que também corrige automaticamente o status diário verde/amarelo/vermelho em salesDayStatus para esses dias). Resultado em dezembro/2026 (nenhuma das datas 23, 24, 25 ou 31 cai em domingo, então nenhuma já estava excluída antes): Botafogo e Barra perdem 4 dias de meta no mês (23, 24, 25 e 31) e Goiânia perde 3 dias de meta (24, 25 e 31), mantendo 23/12 como dia útil normal. Nenhum outro mês, filial ou meta foi alterado.";
+const LAST_UPDATE_TS = "01/12/2026 17:33", TODAY = "2026-12-01";
 const surgeries = [
 {id:1,date:"2026-07-01",patient:"Fabiano Fernandes Da Rocha",value:null,payment:"",staff:[],procedure:"Reparo",hospital:"Capi Hair Botafogo",status:"Agendado",obs:"Reparo sem custo e sem tratamento"},
 {id:2,date:"2026-07-01",patient:"Bruno Rosado Tristão Dias",value:11000,payment:"Pix",staff:["JP","JM"],procedure:"Transplante Capilar",hospital:"Capi Hair Botafogo",status:"Agendado",obs:""},
@@ -1339,7 +1340,33 @@ const CLOSER_GOALS_DEZ = [
   {key:"fabi", label:"Fabi", branch:"Barra", goal:1, names:["Fabi Mazzoleni"]},
   {key:"luana", label:"Luana Melo", branch:"Goiânia", goal:2, names:["Luana Melo"]}
 ];
-function branchGoalsFor(dateKey){ return dateKey >= SALES_GOALS_CHANGE_DATE ? BRANCH_GOALS_DEZ : BRANCH_GOALS; }
+// Feriados/dias sem expediente cirúrgico (pedido Karina 01/12/2026): zeram a meta diária das filiais listadas
+// naquela data específica (usado por branchGoalsFor/dailyGoalFor/salesDayStatus) e reduzem a capacidade mensal de
+// vendas (monthlySalesCapacity / metas dos closers) na mesma proporção, sem alterar nenhum outro mês nem a agenda
+// de cirurgias (ids de pacientes) diretamente — ver também HOLIDAYS_DEZ_2026 usado em renderAgenda() para exibir
+// o aviso de feriado no calendário. Dia 23/12 (Confraternização) não se aplica a Goiânia (filial continua operando).
+const HOLIDAYS_DEZ_2026 = {
+  "2026-12-23": {label:"Confraternização", branches:["Botafogo","Barra"]},
+  "2026-12-24": {label:"Natal", branches:["Botafogo","Barra","Goiânia"]},
+  "2026-12-25": {label:"Natal", branches:["Botafogo","Barra","Goiânia"]},
+  "2026-12-31": {label:"Ano Novo", branches:["Botafogo","Barra","Goiânia"]}
+};
+function branchGoalsFor(dateKey){
+  const base = dateKey >= SALES_GOALS_CHANGE_DATE ? BRANCH_GOALS_DEZ : BRANCH_GOALS;
+  const h = HOLIDAYS_DEZ_2026[dateKey];
+  if(!h) return base;
+  const g = Object.assign({}, base);
+  h.branches.forEach(b=>{ g[b] = 0; });
+  return g;
+}
+// Conta, dentro dos dias úteis do mês (seg-sáb), apenas os dias em que a filial informada não está de feriado
+// (branchGoalsFor zera a meta da filial nesse dia) — usado para ratear a capacidade mensal/meta dos closers.
+function businessDaysForBranch(year, monthIdx, daysInMonth, branch){
+  return salesBusinessDaysInMonth(year, monthIdx, daysInMonth).filter(d=>{
+    const key = `${year}-${String(monthIdx+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    return branchGoalsFor(key)[branch] > 0;
+  }).length;
+}
 function dailyGoalFor(dateKey){ const g = branchGoalsFor(dateKey); return g.Botafogo + g.Barra + g["Goiânia"]; }
 function closerGoalsFor(dateKey){ return dateKey >= SALES_GOALS_CHANGE_DATE ? CLOSER_GOALS_DEZ : null; }
 function closerKeyOf(name){ const c = CLOSER_GOALS_DEZ.find(x=>x.names.includes(name)); return c ? c.key : null; }
@@ -1697,7 +1724,7 @@ function salesDayStatus(dateKey, byDateMap){
   return {total, branches, closers, closerGoals, goals, dailyGoal: dailyGoalFor(dateKey), missing, missingTotal, status, hasReports: !!day, reports: day ? day.reports : []};
 }
 
-const history = [{ts:"01/12/2026 11:37",author:"Sistema (verificação manual solicitada por Karina)",type:"Relatórios retroativos 30/11 (Assucena e João Pedro) + Barra: Carlos Guilherme 08→17/12, Cláudio Jr. e Fernando Lima confirmados",msg:"Karina pediu no chat: 'faça nova atualização, tivemos relatórios retroativos dos closeres'. (1) Closeres — busca por 'Relatório' no grupo: após pedido de Karina às 10:48 ('podem enviar o relatório de 30/11 @Assucena @João Pedro'), chegaram os relatórios retroativos de 30/11 de Assucena (10:57: atendimento 2, fechamento 3 transplante — Lisonel 13.900, Aloísio/Luana 2º transplante 9k, Março/Jordana 2º transplante 11k — + tratamento 1 renovação 3k Antônio; Daniel/Joyce em negociação) e João Pedro (11:13: atendimento 2, fechamento 1 — Fabrício/Jordana 12.500 em 10x, sinal 1k; Marlon/Luana não fechou). Adicionados a salesReports (closed 4/closedTransplante 3 e closed 1/closedTransplante 1). Demais relatórios listados na busca (27/11, 28/11 e 30/11 de Fabi/Luana) já estavam registrados. (2) AGENDA TC BARRA — repostagem completa integral 'DEZEMBRO BARRA' de Fabi às 10:25 + mensagem explícita 'Paciente do dia 08 foi pro dia 17 por conta da viagem do trabalho': Carlos Guilherme (id 2122, 08/12) → Reagendado/activeCount:false; novo registro ativo id 2128 em 17/12 (repostagem escreve 'Carlos Henrique' — mesmo valor e equipe, nome a confirmar). Repostagem reeditada às 11:32 com ✅ de pagamento ('Colocando informações paga'): Cláudio Jr. (id 2121, 19/12) → Confirmado; os demais com ✅ já estavam Confirmados. Correção da verificação das 09:35: Fernando Lima Nascimento (id 2127, 15/12) → Confirmado, pelo precedente do grupo ('Dia N ok' = Confirmado). (3) AGENDA TC BOTAFOGO DEZEMBRO 26 e (4) AGENDA TC GOIÂNIA: sem mensagens novas desde a verificação das 09:35. Validação antes de publicar: sintaxe do script, ids sem duplicidade (estilos com e sem aspas), activeCount:false em todo Reagendado/Cancelado do mês corrente, closedTransplante <= closed."},
+const history = [{ts:"01/12/2026 17:33",author:"Sistema (verificação manual solicitada por Karina)",type:"Feriados de dezembro configurados (Confraternização 23/12 Botafogo+Barra; Natal 24-25/12 e Ano Novo 31/12 nas 3 filiais) + redução das metas de vendas nesses dias",msg:"Karina pediu no chat: 'traga os dias 23 da agenda barra e botafogo como confraternização, 24 e 25 natal e 31 ano novo, para barra, botafogo e goinia e diminuir esses dias para metas dos closeres tmb. Dia 23/12 não conta para goiania'. Implementado: (1) Agenda — nova constante HOLIDAYS_DEZ_2026 ({date:{label,branches}}) consumida em renderAgenda(), que agora injeta um aviso visual '🎉 <label> — sem expediente cirúrgico (<filiais>)' no dia correspondente, respeitando o filtro de filial ativo (state.hospital) e o período de visualização (viewRange()); dia 23/12 marcado só para Botafogo e Barra (Goiânia continua normal — já havia 1 cirurgia real confirmada nesse dia na Goiânia, Valdir Fernandes de Oliveira id 3132, que permanece intocada), dias 24, 25 e 31/12 marcados para as 3 filiais. Nenhum registro de surgeries* foi criado, removido ou alterado — é puramente um aviso informativo, não conta em nenhum KPI/contagem de cirurgias. (2) Metas de vendas — branchGoalsFor(dateKey) agora consulta HOLIDAYS_DEZ_2026 e zera a meta diária da(s) filial(is) de feriado só naquela data específica (sem afetar outros dias/meses); nova função businessDaysForBranch(year,monthIdx,daysInMonth,branch) conta dias úteis (seg-sáb) por filial descontando os feriados dela; monthlySalesCapacity() e renderVendasCloserGoalsGeneric() (cards de meta individual dos closers: João Pedro, Assucena, Fabi, Luana Melo) passaram a usar essa contagem por filial em vez do número único de dias úteis compartilhado entre as 3 filiais. Efeito em dezembro/2026: Botafogo e Barra com 4 dias a menos de meta no mês (23,24,25,31) e Goiânia com 3 dias a menos (24,25,31, mantendo 23/12 normal); salesDayStatus (indicador diário verde/amarelo/vermelho) também passa a refletir automaticamente meta zerada da filial de feriado nesses dias, já que usa a mesma branchGoalsFor(dateKey). Validado: sintaxe do bloco <script> ok (new Function), nenhum id duplicado introduzido (nenhum registro de cirurgia novo foi criado), contagem de dias úteis por filial conferida manualmente para dezembro/2026 (1=ter a 31=qui, nenhuma das datas 23/24/25/31 cai em domingo, portanto nenhuma já estava excluída antes desta mudança). Nenhum outro mês, filial, meta ou cirurgia foi alterado nesta atualização."},{ts:"01/12/2026 11:37",author:"Sistema (verificação manual solicitada por Karina)",type:"Relatórios retroativos 30/11 (Assucena e João Pedro) + Barra: Carlos Guilherme 08→17/12, Cláudio Jr. e Fernando Lima confirmados",msg:"Karina pediu no chat: 'faça nova atualização, tivemos relatórios retroativos dos closeres'. (1) Closeres — busca por 'Relatório' no grupo: após pedido de Karina às 10:48 ('podem enviar o relatório de 30/11 @Assucena @João Pedro'), chegaram os relatórios retroativos de 30/11 de Assucena (10:57: atendimento 2, fechamento 3 transplante — Lisonel 13.900, Aloísio/Luana 2º transplante 9k, Março/Jordana 2º transplante 11k — + tratamento 1 renovação 3k Antônio; Daniel/Joyce em negociação) e João Pedro (11:13: atendimento 2, fechamento 1 — Fabrício/Jordana 12.500 em 10x, sinal 1k; Marlon/Luana não fechou). Adicionados a salesReports (closed 4/closedTransplante 3 e closed 1/closedTransplante 1). Demais relatórios listados na busca (27/11, 28/11 e 30/11 de Fabi/Luana) já estavam registrados. (2) AGENDA TC BARRA — repostagem completa integral 'DEZEMBRO BARRA' de Fabi às 10:25 + mensagem explícita 'Paciente do dia 08 foi pro dia 17 por conta da viagem do trabalho': Carlos Guilherme (id 2122, 08/12) → Reagendado/activeCount:false; novo registro ativo id 2128 em 17/12 (repostagem escreve 'Carlos Henrique' — mesmo valor e equipe, nome a confirmar). Repostagem reeditada às 11:32 com ✅ de pagamento ('Colocando informações paga'): Cláudio Jr. (id 2121, 19/12) → Confirmado; os demais com ✅ já estavam Confirmados. Correção da verificação das 09:35: Fernando Lima Nascimento (id 2127, 15/12) → Confirmado, pelo precedente do grupo ('Dia N ok' = Confirmado). (3) AGENDA TC BOTAFOGO DEZEMBRO 26 e (4) AGENDA TC GOIÂNIA: sem mensagens novas desde a verificação das 09:35. Validação antes de publicar: sintaxe do script, ids sem duplicidade (estilos com e sem aspas), activeCount:false em todo Reagendado/Cancelado do mês corrente, closedTransplante <= closed."},
 {ts:"01/12/2026 10:40",author:"Sistema (ajuste solicitado por Karina no chat)",type:"Regra permanente: mês vigente sempre no topo das agendas das filiais (Dezembro no topo agora)",msg:"Karina pediu no chat (01/12/2026): 'nas agendas das filiais coloque o mês de dezembro no topo, e torne uma regra para toda virada de mês o mês vigente ficará no topo'. IMPLEMENTAÇÃO: nova função orderMonthPanelsByToday(), executada ao carregar o painel, que reordena automaticamente os painéis de ocupação mensal das abas Capi Hair (Botafogo), TG Barra e TG Goiânia com base em TODAY: mês vigente logo abaixo dos indicadores, depois os meses futuros (projeção, ordem crescente) e então os meses passados (do mais recente ao mais antigo). Os rótulos dos títulos ('mês corrente (em andamento)' / 'mês projetado' / 'mês encerrado (mantido para consulta)') também são recalculados a partir de TODAY. Resultado hoje (TODAY = 2026-12-01): Dezembro no topo como mês corrente, Novembro logo abaixo como mês encerrado. Na próxima virada (TODAY em janeiro/2027) a regra se aplica sozinha, assim que existir o painel do novo mês. Visibilidade dos meses já ocultados (agosto, setembro, outubro) não foi alterada."},
 {ts:"01/12/2026 10:10",author:"Sistema (ajuste solicitado por Karina no chat)",type:"Volume de Vendas — metas de dezembro/2026 por closer (Botafogo 4 = JP 2 + Assucena 2 · Barra 1 · Goiânia 2) e nova seção Dezembro",msg:"Karina pediu no chat (01/12/2026): ajustar o Volume de Vendas para dezembro — a meta de Botafogo deve ser visualizada no quadro como 2 vendas diárias João Pedro + 2 vendas diárias Assucena; Barra 1 venda diária; Goiânia 2 vendas diárias Luana Melo. IMPLEMENTAÇÃO: metas passam a depender do mês (SALES_GOALS_CHANGE_DATE=2026-12-01): a partir de dezembro/2026 BRANCH_GOALS_DEZ = Botafogo 4 (JP 2 + Assucena 2), Barra 1, Goiânia 2 => 7 vendas/dia; meses anteriores continuam com 3·1·2 = 6/dia (histórico não recalculado). computeSalesDaily passou a somar também por closer; salesDayStatus, capacidade mensal, meta semanal do heatmap, tabela de detalhamento e linha de meta do gráfico diário usam a meta do mês. Nova seção Dezembro/2026 no topo da aba Volume de Vendas: cards de meta (capacidade 189 = 7 × 27 dias úteis seg-sáb), novo Quadro de metas diárias por closer (João Pedro 2/dia, Assucena 2/dia, Fabi 1/dia, Luana Melo 2/dia — acumulado do mês e vendas de hoje), heatmap (tooltip com detalhe JP/Assucena), detalhamento diário com pílulas JP x/2 e Assucena x/2 na coluna Botafogo e o que falta por closer, e gráficos de dezembro. Testado localmente (render sem erros; novembro inalterado: 138/150)."},
 {ts:"01/12/2026 09:35",author:"Sistema (verificação automática agendada)",type:"Catch-up Botafogo (Leandro Rangel, Carlos Henrique Jesus, Fabrício Maia) + ALERTA Paulo Zini Magrassi + 3 relatórios Closeres + Barra (Fernando Lima Nascimento) + Goiânia (Hemerson resolvido + 3 novos Janeiro/27) + TODAY→2026-12-01",msg:"Verificação automática agendada (01/12/2026, 09:35), checkpoint anterior 30/11/2026 14:35. Verificados os 4 grupos obrigatórios via Claude in Chrome (WhatsApp Web): (1) AGENDA TC BOTAFOGO DEZEMBRO 26 — 2 repostagens completas integrais novas (ontem 15:07 e 19:13) comparadas dia a dia contra o array publicado: adicionados Leandro Rangel (id 1352, 12/12, 11k Pix, JP/JM) e Fabrício Maia (id 1354, 26/12, valor ambíguo '11.500 em até 10x ou 12.500 em até 10x', registrado 11.500/até 10x com pendência), ambos confirmados pela legenda do próprio autor 'Dia 12 com 2 e 26 com 2' (19:13); adicionado também Carlos Henrique Jesus (id 1353, 16/12, 22k 12x, A) como catch-up — já constava nas repostagens de 13:50 e 15:07 de ontem (antes do checkpoint anterior) mas não foi processado na verificação de 30/11 14:35. ALERTA OBRIGATÓRIO: Paulo Zini Magrassi (id 1334, 21/12, 11.500 em 12x) sumiu de ambas as repostagens completas de ontem (13:50, 15:07 e 19:13) sem nenhuma mensagem explícita de justificativa — PushNotification disparado para Karina em tempo real durante esta execução, nome/filial/data/valor informados; registro MANTIDO Agendado (não marcado Cancelado), pendência registrada na obs, conforme regra do caso Raphael Souza (24/11/2026). (2) Closeres — relatórios novos localizados e adicionados a salesReports: Fabi Mazzoleni 30/11 (mensagem 'Relatórios 30/11' às 17:39: atendimentos 2, fechamento 1 — Fernando/Joyce 13.900 em 12x); Luana Melo 28/11 (enviado atrasado junto com o de 30/11, às 18:04: atendimentos 1, 0 fechamentos — Daniel não fechou); Luana Melo 30/11 (18:28: atendimentos 5, 4 fechamentos — Joani e Iridan transplante, Paulo Henrique e Elson tratamento renovação, TM 13.550). Closers ativos confirmados: Fabi, João Pedro, Assucena e Luana Melo (Tayany fora do quadro desde 11/2026, sem pendência aberta para ela). (3) AGENDA TC BARRA — 1 repostagem completa integral nova (ontem 14:41) comparada dia a dia: adicionado Fernando Lima Nascimento (id 2127, 15/12, 13.900, Fabi/JK), confirmado pela legenda da própria autora 'Dia 15 ok' no mesmo horário; pendência registrada sobre os dias 9 e 10/12 (mensagem de Vanessa '9 e 10 Fabi' e resposta de Fabi dizendo que vai conseguir um paciente, sem nome definido ainda — nenhum registro criado, aguardando confirmação). (4) AGENDA TC GOIÂNIA — repostagem completa integral de Dezembro (ontem 13:37, sem alterações além da já conhecida) e nova repostagem completa integral de Janeiro/2027 (ontem 15:03, leitura antecipada), ambas comparadas dia a dia: RESOLVIDA a pendência/alerta aberta desde 27/11/2026 sobre Hemerson Rodrigues dos Santos (id 3128, 18/12, 13k pix, Lu/W) — reapareceu no dia 20/01/2027 com os mesmos dados exatos (valor, pagamento, equipe), identificação inequívoca; id 3128 alterado para Reagendado/activeCount:false, novo registro ativo criado (id 3178, 20/01/2027). Adicionados também, como leitura antecipada de Janeiro/2027: Antônio Gonçalves Marques (id 3179, 27/01, 13.900 6x, 2º transplante), Gustavo Henrique R. Santos Silva (id 3180, 29/01, 13.900 12x) e Alderico Pereira da Silva (id 3181, 30/01, 15.900 pix) — mês antes concluído apenas até o dia 28, agenda estendida nesta repostagem. Validação pré-publicação realizada: sintaxe do bloco <script> validada com new Function, nenhum id duplicado dentro da mesma filial/mês (verificação cobrindo estilo com e sem aspas nas chaves), todo registro Reagendado/Cancelado mantido na agenda para auditoria possui activeCount:false, closedTransplante <= closed em todos os novos salesReports. TODAY avançado de 2026-11-30 para 2026-12-01, pois os 4 grupos foram verificados nesta mesma execução. Publicação via editor web do GitHub (CodeMirror), commit direto na branch main."},
@@ -2493,6 +2520,18 @@ function renderAgenda(){
   const list = filteredSurgeries();
   const byDay = {};
   list.forEach(s=>{ (byDay[s.date]=byDay[s.date]||[]).push(s); });
+  // Feriados/dias sem expediente cirúrgico (pedido Karina 01/12/2026): aparecem na agenda com aviso mesmo
+  // quando não há cirurgia marcada naquele dia, respeitando o filtro de filial (state.hospital) e o período
+  // de visualização atual (viewRange()). Não altera nenhum registro de cirurgia nem contagem de KPI.
+  const [__vStart, __vEnd] = viewRange();
+  Object.keys(HOLIDAYS_DEZ_2026).forEach(dk=>{
+    if(dk < __vStart || dk > __vEnd) return;
+    const info = HOLIDAYS_DEZ_2026[dk];
+    const branchesHere = info.branches.filter(b => !state.hospital || state.hospital === b);
+    if(!branchesHere.length) return;
+    if(!byDay[dk]) byDay[dk] = [];
+    byDay[dk].__holiday = {label: info.label, branches: branchesHere};
+  });
   const dates = Object.keys(byDay).sort();
   const cont = document.getElementById('agendaContainer');
   if(!dates.length){ cont.innerHTML = '<div class="empty-note">Nenhuma cirurgia encontrada para os filtros/período selecionados.</div>'; return; }
@@ -2511,8 +2550,11 @@ function renderAgenda(){
         <span class="chip st-${statusClass(s.status)}">${s.status}</span>
       </div>`).join('');
     const openCount = openSlots[d] ? `<span style="color:var(--text-2);font-weight:500;text-transform:none;"> · ${openSlots[d]} vaga(s) em aberto</span>` : '';
+    const holidayInfo = byDay[d].__holiday;
+    const holidayBanner = holidayInfo ? `<div class="holiday-banner">🎉 ${holidayInfo.label} — sem expediente cirúrgico (${holidayInfo.branches.join(', ')})</div>` : '';
     return `<div class="day-group">
       <div class="day-title">${weekdayName(d)}, ${fmtDate(d)} ${isToday?'<span class="today-flag">HOJE</span>':''}${openCount}</div>
+      ${holidayBanner}
       <div class="cards-row">${cards}</div>
     </div>`;
   }).join('');
@@ -2969,14 +3011,15 @@ function monthlySalesCapacity(year, monthIdx, daysInMonth){
   const businessDays = salesBusinessDaysInMonth(year, monthIdx, daysInMonth).length;
   const firstKey = `${year}-${String(monthIdx+1).padStart(2,'0')}-01`;
   const g = branchGoalsFor(firstKey);
+  const branches = {
+    Botafogo: businessDaysForBranch(year, monthIdx, daysInMonth, 'Botafogo') * g.Botafogo,
+    Barra: businessDaysForBranch(year, monthIdx, daysInMonth, 'Barra') * g.Barra,
+    "Goiânia": businessDaysForBranch(year, monthIdx, daysInMonth, 'Goiânia') * g["Goiânia"]
+  };
   return {
     businessDays,
-    total: businessDays * dailyGoalFor(firstKey),
-    branches: {
-      Botafogo: businessDays * g.Botafogo,
-      Barra: businessDays * g.Barra,
-      "Goiânia": businessDays * g["Goiânia"]
-    }
+    total: branches.Botafogo + branches.Barra + branches["Goiânia"],
+    branches
   };
 }
 // Monta um card de KPI no formato "atingido/capacidade" com selo de percentual (pedido de Karina, 01/09/2026:
@@ -3024,7 +3067,8 @@ function renderVendasCloserGoalsGeneric(elId, year, monthIdx, daysInMonth){
   const monthTotals = {};
   salesReportsInMonth(year, monthIdx).forEach(r=>{ const k = closerKeyOf(r.closer); if(k) monthTotals[k] = (monthTotals[k]||0) + r.closedTransplante; });
   const card = c => {
-    const cap = c.goal * businessDays, got = monthTotals[c.key]||0;
+    const branchBd = businessDaysForBranch(year, monthIdx, daysInMonth, c.branch);
+    const cap = c.goal * branchBd, got = monthTotals[c.key]||0;
     const pct = cap>0 ? Math.round(got/cap*100) : 0;
     const pctCls = pct>=100 ? 'pct-hit' : pct>=70 ? 'pct-warn' : 'pct-miss';
     const todayVal = todayKey && byDate[todayKey] && byDate[todayKey].closers ? (byDate[todayKey].closers[c.key]||0) : 0;
