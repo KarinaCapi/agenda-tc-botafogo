@@ -71,6 +71,10 @@ body.authed #loginGate{display:none;}
 .side-patient .p-meta{color:var(--text-2);font-size:11px;}
 .main{flex:1;padding:20px 24px 40px;overflow-y:auto;min-width:0;}
 .kpis{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;margin-bottom:20px;}
+.kpis.kpis-closers{grid-template-columns:repeat(4,1fr);}
+@media (max-width:900px){.kpis.kpis-closers{grid-template-columns:repeat(2,1fr);}}
+.closer-split{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;}
+.closer-split .branch-pill{font-size:11px;}
 .kpi{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow);}
 .kpi .v{font-size:22px;font-weight:800;letter-spacing:-.5px;}
 .kpi .l{font-size:11px;color:var(--text-2);margin-top:2px;font-weight:600;}
@@ -388,8 +392,42 @@ tr:last-child td{border-bottom:none;}
 
       <div id="tab-vendas" style="display:none;">
         <div class="panel">
-          <div class="panel-head"><h3>Meta diária: 6 vendas (3 Botafogo · 1 Barra · 2 Goiânia)</h3></div>
-          <div class="empty-note" style="margin-bottom:0;">Capacidade mensal = meta diária × dias úteis (seg-sáb) de cada mês. Os cards abaixo mostram, por filial e no total, o formato "atingido/capacidade" com o percentual batido — separados por mês (Novembro no topo, Outubro abaixo).</div>
+          <div class="panel-head"><h3>Meta diária a partir de dezembro/2026: 7 vendas — Botafogo 4 (João Pedro 2 + Assucena 2) · Barra 1 (Fabi) · Goiânia 2 (Luana Melo)</h3></div>
+          <div class="empty-note" style="margin-bottom:6px;">Até novembro/2026 a meta era de 6 vendas/dia (3 Botafogo · 1 Barra · 2 Goiânia) — os meses anteriores continuam calculados com a meta da época.</div>
+          <div class="empty-note" style="margin-bottom:0;">Capacidade mensal = meta diária × dias úteis (seg-sáb) de cada mês. Os cards abaixo mostram, por filial e no total, o formato "atingido/capacidade" com o percentual batido — separados por mês (Dezembro no topo, depois Novembro e Outubro).</div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h3>Meta de vendas — dezembro/2026</h3></div>
+          <div class="kpis" id="vendasKpiRowDezembro" style="margin-bottom:0;"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>Quadro de metas diárias por closer — dezembro/2026</h3></div>
+          <div class="kpis kpis-closers" id="vendasCloserGoalsDezembro" style="margin-bottom:0;"></div>
+          <div class="empty-note" style="margin-bottom:0;">Botafogo = João Pedro 2/dia + Assucena 2/dia (4/dia) · Barra = Fabi 1/dia · Goiânia = Luana Melo 2/dia. Formato: vendas de transplante no mês / (meta diária × dias úteis do mês inteiro).</div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>Heatmap de vendas — dezembro/2026</h3></div>
+          <div id="vendasHeatmapDezembro"></div>
+          <div class="badge-legend">
+            <span><span class="dot" style="background:var(--green)"></span>Verde — meta batida (Botafogo 4 [João Pedro 2 + Assucena 2] + Barra 1 + Goiânia 2 = 7)</span>
+            <span><span class="dot" style="background:var(--yellow)"></span>Amarelo — parcial (alguma venda, meta não completa)</span>
+            <span><span class="dot" style="background:var(--red)"></span>Vermelho — nenhuma venda no dia</span>
+            <span><span class="dot" style="border:2px dashed var(--border);background:transparent"></span>Tracejado — dia futuro / ainda sem dado</span>
+          </div>
+          <div class="empty-note">Fonte: grupo de WhatsApp "Closeres" (relatórios diários de cada closer) · domingo sem célula · passe o mouse sobre o dia para ver o detalhe por filial e por closer de Botafogo</div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h3>Detalhamento diário — Dezembro — o que falta por filial e por closer de Botafogo</h3></div>
+          <table>
+            <thead><tr><th>Data</th><th>Botafogo (JP + Assucena)</th><th>Barra</th><th>Goiânia</th><th>Total</th><th>Status</th><th>Faltam</th></tr></thead>
+            <tbody id="vendasDetailBodyDezembro"></tbody>
+          </table>
+        </div>
+        <div class="charts-grid">
+          <div class="chart-box"><h4>Vendas por closer — Dezembro/2026</h4><canvas id="chartCloserDezembro"></canvas></div>
+          <div class="chart-box"><h4>Vendas por filial — Dezembro/2026</h4><canvas id="chartFilialDezembro"></canvas></div>
+          <div class="chart-box" style="grid-column:1/-1;"><h4>Evolução diária — Dezembro — vendas x meta (7/dia)</h4><canvas id="chartVendasDiaDezembro"></canvas></div>
         </div>
 
         <div class="panel">
@@ -1290,6 +1328,21 @@ const CLOSER_BRANCH = {
 };
 const BRANCH_GOALS = {"Botafogo": 3, "Barra": 1, "Goiânia": 2};
 const DAILY_SALES_GOAL = 6;
+// Metas a partir de dezembro/2026 (pedido de Karina no chat em 01/12/2026): Botafogo passa a ter meta por closer
+// (João Pedro 2/dia + Assucena 2/dia = 4/dia), Barra 1/dia (Fabi), Goiânia 2/dia (Luana Melo) => 7 vendas/dia.
+// Meses anteriores continuam usando BRANCH_GOALS/DAILY_SALES_GOAL (3·1·2 = 6/dia), sem reescrever o histórico.
+const SALES_GOALS_CHANGE_DATE = "2026-12-01";
+const BRANCH_GOALS_DEZ = {"Botafogo": 4, "Barra": 1, "Goiânia": 2};
+const CLOSER_GOALS_DEZ = [
+  {key:"jp", label:"João Pedro", branch:"Botafogo", goal:2, names:["João Pedro Closer Capi Hair"]},
+  {key:"assucena", label:"Assucena", branch:"Botafogo", goal:2, names:["Assucena Closer Capi Hair","AssucenaTomaz"]},
+  {key:"fabi", label:"Fabi", branch:"Barra", goal:1, names:["Fabi Mazzoleni"]},
+  {key:"luana", label:"Luana Melo", branch:"Goiânia", goal:2, names:["Luana Melo"]}
+];
+function branchGoalsFor(dateKey){ return dateKey >= SALES_GOALS_CHANGE_DATE ? BRANCH_GOALS_DEZ : BRANCH_GOALS; }
+function dailyGoalFor(dateKey){ const g = branchGoalsFor(dateKey); return g.Botafogo + g.Barra + g["Goiânia"]; }
+function closerGoalsFor(dateKey){ return dateKey >= SALES_GOALS_CHANGE_DATE ? CLOSER_GOALS_DEZ : null; }
+function closerKeyOf(name){ const c = CLOSER_GOALS_DEZ.find(x=>x.names.includes(name)); return c ? c.key : null; }
 
 // Campo `closed` = total de fechamentos do relatório (inclui transplante + tratamento), mantido para auditoria/histórico.
 // Campo `closedTransplante` = quantos desses fechamentos são efetivamente cirurgia de transplante capilar (exclui "tratamento"),
@@ -1618,8 +1671,10 @@ function computeSalesDaily(){
   const byDate = {};
   salesReports.forEach(r=>{
     const branch = r.branch || CLOSER_BRANCH[r.closer] || "Outro";
-    if(!byDate[r.date]) byDate[r.date] = {branches:{Botafogo:0,Barra:0,"Goiânia":0}, reports:[]};
+    if(!byDate[r.date]) byDate[r.date] = {branches:{Botafogo:0,Barra:0,"Goiânia":0}, closers:{}, reports:[]};
     byDate[r.date].branches[branch] = (byDate[r.date].branches[branch]||0) + r.closedTransplante;
+    const ck = closerKeyOf(r.closer);
+    if(ck) byDate[r.date].closers[ck] = (byDate[r.date].closers[ck]||0) + r.closedTransplante;
     byDate[r.date].reports.push(r);
   });
   return byDate;
@@ -1628,18 +1683,22 @@ function salesDayStatus(dateKey, byDateMap){
   const day = byDateMap[dateKey];
   const branches = day ? day.branches : {Botafogo:0,Barra:0,"Goiânia":0};
   const total = branches.Botafogo + branches.Barra + branches["Goiânia"];
+  const goals = branchGoalsFor(dateKey);
+  const closers = day && day.closers ? day.closers : {};
+  const closerGoals = closerGoalsFor(dateKey);
   const missing = {};
   let missingTotal = 0;
-  Object.keys(BRANCH_GOALS).forEach(b=>{
-    const gap = Math.max(0, BRANCH_GOALS[b] - (branches[b]||0));
+  Object.keys(goals).forEach(b=>{
+    const gap = Math.max(0, goals[b] - (branches[b]||0));
     if(gap>0) missing[b] = gap;
     missingTotal += gap;
   });
   const status = total===0 ? "red" : missingTotal===0 ? "green" : "yellow";
-  return {total, branches, missing, missingTotal, status, hasReports: !!day, reports: day ? day.reports : []};
+  return {total, branches, closers, closerGoals, goals, dailyGoal: dailyGoalFor(dateKey), missing, missingTotal, status, hasReports: !!day, reports: day ? day.reports : []};
 }
 
-const history = [{ts:"01/12/2026 09:35",author:"Sistema (verificação automática agendada)",type:"Catch-up Botafogo (Leandro Rangel, Carlos Henrique Jesus, Fabrício Maia) + ALERTA Paulo Zini Magrassi + 3 relatórios Closeres + Barra (Fernando Lima Nascimento) + Goiânia (Hemerson resolvido + 3 novos Janeiro/27) + TODAY→2026-12-01",msg:"Verificação automática agendada (01/12/2026, 09:35), checkpoint anterior 30/11/2026 14:35. Verificados os 4 grupos obrigatórios via Claude in Chrome (WhatsApp Web): (1) AGENDA TC BOTAFOGO DEZEMBRO 26 — 2 repostagens completas integrais novas (ontem 15:07 e 19:13) comparadas dia a dia contra o array publicado: adicionados Leandro Rangel (id 1352, 12/12, 11k Pix, JP/JM) e Fabrício Maia (id 1354, 26/12, valor ambíguo '11.500 em até 10x ou 12.500 em até 10x', registrado 11.500/até 10x com pendência), ambos confirmados pela legenda do próprio autor 'Dia 12 com 2 e 26 com 2' (19:13); adicionado também Carlos Henrique Jesus (id 1353, 16/12, 22k 12x, A) como catch-up — já constava nas repostagens de 13:50 e 15:07 de ontem (antes do checkpoint anterior) mas não foi processado na verificação de 30/11 14:35. ALERTA OBRIGATÓRIO: Paulo Zini Magrassi (id 1334, 21/12, 11.500 em 12x) sumiu de ambas as repostagens completas de ontem (13:50, 15:07 e 19:13) sem nenhuma mensagem explícita de justificativa — PushNotification disparado para Karina em tempo real durante esta execução, nome/filial/data/valor informados; registro MANTIDO Agendado (não marcado Cancelado), pendência registrada na obs, conforme regra do caso Raphael Souza (24/11/2026). (2) Closeres — relatórios novos localizados e adicionados a salesReports: Fabi Mazzoleni 30/11 (mensagem 'Relatórios 30/11' às 17:39: atendimentos 2, fechamento 1 — Fernando/Joyce 13.900 em 12x); Luana Melo 28/11 (enviado atrasado junto com o de 30/11, às 18:04: atendimentos 1, 0 fechamentos — Daniel não fechou); Luana Melo 30/11 (18:28: atendimentos 5, 4 fechamentos — Joani e Iridan transplante, Paulo Henrique e Elson tratamento renovação, TM 13.550). Closers ativos confirmados: Fabi, João Pedro, Assucena e Luana Melo (Tayany fora do quadro desde 11/2026, sem pendência aberta para ela). (3) AGENDA TC BARRA — 1 repostagem completa integral nova (ontem 14:41) comparada dia a dia: adicionado Fernando Lima Nascimento (id 2127, 15/12, 13.900, Fabi/JK), confirmado pela legenda da própria autora 'Dia 15 ok' no mesmo horário; pendência registrada sobre os dias 9 e 10/12 (mensagem de Vanessa '9 e 10 Fabi' e resposta de Fabi dizendo que vai conseguir um paciente, sem nome definido ainda — nenhum registro criado, aguardando confirmação). (4) AGENDA TC GOIÂNIA — repostagem completa integral de Dezembro (ontem 13:37, sem alterações além da já conhecida) e nova repostagem completa integral de Janeiro/2027 (ontem 15:03, leitura antecipada), ambas comparadas dia a dia: RESOLVIDA a pendência/alerta aberta desde 27/11/2026 sobre Hemerson Rodrigues dos Santos (id 3128, 18/12, 13k pix, Lu/W) — reapareceu no dia 20/01/2027 com os mesmos dados exatos (valor, pagamento, equipe), identificação inequívoca; id 3128 alterado para Reagendado/activeCount:false, novo registro ativo criado (id 3178, 20/01/2027). Adicionados também, como leitura antecipada de Janeiro/2027: Antônio Gonçalves Marques (id 3179, 27/01, 13.900 6x, 2º transplante), Gustavo Henrique R. Santos Silva (id 3180, 29/01, 13.900 12x) e Alderico Pereira da Silva (id 3181, 30/01, 15.900 pix) — mês antes concluído apenas até o dia 28, agenda estendida nesta repostagem. Validação pré-publicação realizada: sintaxe do bloco <script> validada com new Function, nenhum id duplicado dentro da mesma filial/mês (verificação cobrindo estilo com e sem aspas nas chaves), todo registro Reagendado/Cancelado mantido na agenda para auditoria possui activeCount:false, closedTransplante <= closed em todos os novos salesReports. TODAY avançado de 2026-11-30 para 2026-12-01, pois os 4 grupos foram verificados nesta mesma execução. Publicação via editor web do GitHub (CodeMirror), commit direto na branch main."},
+const history = [{ts:"01/12/2026 10:10",author:"Sistema (ajuste solicitado por Karina no chat)",type:"Volume de Vendas — metas de dezembro/2026 por closer (Botafogo 4 = JP 2 + Assucena 2 · Barra 1 · Goiânia 2) e nova seção Dezembro",msg:"Karina pediu no chat (01/12/2026): ajustar o Volume de Vendas para dezembro — a meta de Botafogo deve ser visualizada no quadro como 2 vendas diárias João Pedro + 2 vendas diárias Assucena; Barra 1 venda diária; Goiânia 2 vendas diárias Luana Melo. IMPLEMENTAÇÃO: metas passam a depender do mês (SALES_GOALS_CHANGE_DATE=2026-12-01): a partir de dezembro/2026 BRANCH_GOALS_DEZ = Botafogo 4 (JP 2 + Assucena 2), Barra 1, Goiânia 2 => 7 vendas/dia; meses anteriores continuam com 3·1·2 = 6/dia (histórico não recalculado). computeSalesDaily passou a somar também por closer; salesDayStatus, capacidade mensal, meta semanal do heatmap, tabela de detalhamento e linha de meta do gráfico diário usam a meta do mês. Nova seção Dezembro/2026 no topo da aba Volume de Vendas: cards de meta (capacidade 189 = 7 × 27 dias úteis seg-sáb), novo Quadro de metas diárias por closer (João Pedro 2/dia, Assucena 2/dia, Fabi 1/dia, Luana Melo 2/dia — acumulado do mês e vendas de hoje), heatmap (tooltip com detalhe JP/Assucena), detalhamento diário com pílulas JP x/2 e Assucena x/2 na coluna Botafogo e o que falta por closer, e gráficos de dezembro. Testado localmente (render sem erros; novembro inalterado: 138/150)."},
+{ts:"01/12/2026 09:35",author:"Sistema (verificação automática agendada)",type:"Catch-up Botafogo (Leandro Rangel, Carlos Henrique Jesus, Fabrício Maia) + ALERTA Paulo Zini Magrassi + 3 relatórios Closeres + Barra (Fernando Lima Nascimento) + Goiânia (Hemerson resolvido + 3 novos Janeiro/27) + TODAY→2026-12-01",msg:"Verificação automática agendada (01/12/2026, 09:35), checkpoint anterior 30/11/2026 14:35. Verificados os 4 grupos obrigatórios via Claude in Chrome (WhatsApp Web): (1) AGENDA TC BOTAFOGO DEZEMBRO 26 — 2 repostagens completas integrais novas (ontem 15:07 e 19:13) comparadas dia a dia contra o array publicado: adicionados Leandro Rangel (id 1352, 12/12, 11k Pix, JP/JM) e Fabrício Maia (id 1354, 26/12, valor ambíguo '11.500 em até 10x ou 12.500 em até 10x', registrado 11.500/até 10x com pendência), ambos confirmados pela legenda do próprio autor 'Dia 12 com 2 e 26 com 2' (19:13); adicionado também Carlos Henrique Jesus (id 1353, 16/12, 22k 12x, A) como catch-up — já constava nas repostagens de 13:50 e 15:07 de ontem (antes do checkpoint anterior) mas não foi processado na verificação de 30/11 14:35. ALERTA OBRIGATÓRIO: Paulo Zini Magrassi (id 1334, 21/12, 11.500 em 12x) sumiu de ambas as repostagens completas de ontem (13:50, 15:07 e 19:13) sem nenhuma mensagem explícita de justificativa — PushNotification disparado para Karina em tempo real durante esta execução, nome/filial/data/valor informados; registro MANTIDO Agendado (não marcado Cancelado), pendência registrada na obs, conforme regra do caso Raphael Souza (24/11/2026). (2) Closeres — relatórios novos localizados e adicionados a salesReports: Fabi Mazzoleni 30/11 (mensagem 'Relatórios 30/11' às 17:39: atendimentos 2, fechamento 1 — Fernando/Joyce 13.900 em 12x); Luana Melo 28/11 (enviado atrasado junto com o de 30/11, às 18:04: atendimentos 1, 0 fechamentos — Daniel não fechou); Luana Melo 30/11 (18:28: atendimentos 5, 4 fechamentos — Joani e Iridan transplante, Paulo Henrique e Elson tratamento renovação, TM 13.550). Closers ativos confirmados: Fabi, João Pedro, Assucena e Luana Melo (Tayany fora do quadro desde 11/2026, sem pendência aberta para ela). (3) AGENDA TC BARRA — 1 repostagem completa integral nova (ontem 14:41) comparada dia a dia: adicionado Fernando Lima Nascimento (id 2127, 15/12, 13.900, Fabi/JK), confirmado pela legenda da própria autora 'Dia 15 ok' no mesmo horário; pendência registrada sobre os dias 9 e 10/12 (mensagem de Vanessa '9 e 10 Fabi' e resposta de Fabi dizendo que vai conseguir um paciente, sem nome definido ainda — nenhum registro criado, aguardando confirmação). (4) AGENDA TC GOIÂNIA — repostagem completa integral de Dezembro (ontem 13:37, sem alterações além da já conhecida) e nova repostagem completa integral de Janeiro/2027 (ontem 15:03, leitura antecipada), ambas comparadas dia a dia: RESOLVIDA a pendência/alerta aberta desde 27/11/2026 sobre Hemerson Rodrigues dos Santos (id 3128, 18/12, 13k pix, Lu/W) — reapareceu no dia 20/01/2027 com os mesmos dados exatos (valor, pagamento, equipe), identificação inequívoca; id 3128 alterado para Reagendado/activeCount:false, novo registro ativo criado (id 3178, 20/01/2027). Adicionados também, como leitura antecipada de Janeiro/2027: Antônio Gonçalves Marques (id 3179, 27/01, 13.900 6x, 2º transplante), Gustavo Henrique R. Santos Silva (id 3180, 29/01, 13.900 12x) e Alderico Pereira da Silva (id 3181, 30/01, 15.900 pix) — mês antes concluído apenas até o dia 28, agenda estendida nesta repostagem. Validação pré-publicação realizada: sintaxe do bloco <script> validada com new Function, nenhum id duplicado dentro da mesma filial/mês (verificação cobrindo estilo com e sem aspas nas chaves), todo registro Reagendado/Cancelado mantido na agenda para auditoria possui activeCount:false, closedTransplante <= closed em todos os novos salesReports. TODAY avançado de 2026-11-30 para 2026-12-01, pois os 4 grupos foram verificados nesta mesma execução. Publicação via editor web do GitHub (CodeMirror), commit direto na branch main."},
 
 {ts:"30/11/2026 14:35",author:"Sistema (verificação automática agendada)",type:"Catch-up completo do grupo Dezembro Botafogo (13 novos registros, ids 1339-1351) — resolve pendência registrada às 14:22",msg:"Continuação da verificação automática agendada de hoje (execução anterior às 14:22 já havia coberto Closeres/Barra/Goiânia e registrado como pendência o grupo 'AGENDA TC BOTAFOGO DEZEMBRO 26'). Releitura integral do histórico de mensagens deste grupo, cruzada com as repostagens completas integrais mais recentes de hoje (11:18 e 13:50), revelou: (a) dia 04/12 — 2 novos pacientes, Mauro Fabiano e José Carlos de Barros (novos ids 1339/1340), confirmados pela sequência de mensagens curtas de João Pedro entre 23/11 e 26/11 ('Dia 04 com 1', 'Dia 04 com e dia 17 com 1 cirurgia', 'Paciente do dia 04 alterado para dia 09 por conta de uma viagem do trabalho de última hora', 'Dia 04 com 2'); valor/forma de pagamento de José Carlos de Barros ambíguos na própria mensagem (10k pix ou 11k em 12x) — pendência de confirmação registrada no obs do registro. (b) dia 05/12 — Emerson Eugênio incluído (novo id 1341); Edmar Laurente também incluído na repostagem das 11:18 mas removido na repostagem das 13:50 do mesmo dia, com mensagem curta explícita de João Pedro (13:50) 'Retirado paciente do dia 05. Disse que vai ter uma viagem a trabalho e vai precisar remarcar' — criado como Reagendado/activeCount:false (novo id 1342), com correspondência de venda confirmada ao relatório de vendas de João Pedro de 28/11 ('Edmar (JP) fechado 15.800 em 15x'). (c) dia 07/12 — Sônia Maria incluída (novo id 1343), confirmada pela mensagem curta 'Dia 07 com 2 cirurgias' de 26/11. (d) dia 09/12 — Jackson Luan e Wesley Roque incluídos (novos ids 1344/1345), confirmados pela mensagem curta de Assucena 'Incluindo dia 08, 09, 11' de 28/11 (dia 08 já tinha paciente cadastrado — Luis Felipe Siqueira — mensagem interpretada como confirmação, não inclusão nova). (e) dia 11/12 — Rogério Gomes incluído como 2º paciente (novo id 1346), mesma mensagem curta do item (d). (f) dia 15/12 — Rodrigo Coelho Marinho (id 1314) desapareceu da repostagem; localizada mensagem curta de João Pedro de 23/11/2026 ('E paciente do dia 15 disse que vai precisar remarcar devido trabalho') nunca processada em verificação anterior — marcado Reagendado/activeCount:false. (g) dia 17/12 — Michael Bezerra (id 1332) substituído por 2 novos pacientes, Gabriel Ramos de Oliveira e Felipe Fonseca de Azevedo (novos ids 1347/1348), confirmados pela mensagem curta de hoje 11:18 'Incluindo dia 17 com 2'; Michael Bezerra reaparece no dia 21/12 (mesmo valor/equipe, novo id 1349) — id 1332 marcado Reagendado/activeCount:false. (h) dia 26/12 — Renan Porto incluído (novo id 1350), confirmado pela mensagem curta 'Dia 26 com 1' de 28/11, com correspondência de venda confirmada ao relatório de vendas de João Pedro de 28/11. (i) dia 29/12 — Ricardo Luís Da Silva incluído (novo id 1351), confirmado pela mensagem curta 'Dia 29 com 1' de 28/11. Dia 10/12, mencionado como pendência na execução anterior (14:22), não teve nenhuma mensagem de inclusão localizada nesta releitura — permanece vazio, sinalizado para acompanhamento em verificação futura. Demais dias do mês conferidos dia a dia contra a repostagem mais recente sem outras divergências. VALIDAÇÃO: sintaxe do bloco <script> validada com new Function antes da publicação; checagem programática (cobrindo estilo com e sem aspas nas chaves) confirmou nenhum id duplicado dentro de cada filial (novos ids 1339-1351 em Botafogo, todos acima do maior id já usado na filial); confirmado activeCount:false em todo registro Reagendado/Cancelado mantido apenas para auditoria nos arrays alterados (ids 1314, 1332, 1342). TODAY mantido em 2026-11-30 (sem avanço de mês). Publicado via editor web do GitHub (CodeMirror), commit direto na branch main — aplicado sobre a versão já publicada às 14:22 por execução concorrente (Closeres/Barra/Goiânia), sem sobrescrever ou duplicar aquele trabalho."},
 {ts:"30/11/2026 14:22",author:"Sistema (verificação automática agendada)",type:"Relatório Assucena 27/11 adicionado + Rafael Nascimento Silva reagendado (Barra) + 3 confirmações Goiânia + alerta Hemerson reconfirmado",msg:"Verificação automática agendada das 4 fontes obrigatórias, checkpoint anterior 30/11/2026 09:57. (1) BOTAFOGO — grupo 'AGENDA TC BOTAFOGO NOVEMBRO': nenhuma mensagem nova desde a última verificação (última mensagem ainda é a de quarta-feira 25/11, já processada). (2) CLOSERES: revisado desde 09:57 — identificado relatório de Assucena para 27/11 que estava faltando (mensagem original das 11:58, rotulada '28/11' por engano, apagada por ela às 11:40, reenviada corrigida como 'Relatório Assucena 27/11' às 12:04): Wesley (Assucena) 12k, Ryan (Jordana) 12k já havia atendido, Rogério (Luana) 12k, Felipe (Assucena) segundo transplante 9k, Bruno (Assucena) renovação 3k (tratamento) — Fechamento 4/Tratamento 1 adicionados a salesReports; sem correspondência óbvia com nenhum registro de agenda nesta verificação, pendências de correspondência registradas. Karina também pediu relatório pendente de Luana Melo (28/11) no grupo, ainda sem resposta até o momento desta verificação. (3) AGENDA TC BARRA: repostagem completa integral 'DEZEMBRO BARRA' de Fabi de hoje 10:55 não traz mais Rafael Nascimento Silva no dia 01/12 (antes Confirmado, id 2120); mensagem curta da mesma autora, mesmo horário (10:56), explica: 'Retirado paciente de amanhã que irá ter que refazer 2 exames que deu alteração Coagulograma e Holter' — justificativa explícita, não é caso de sumiço sem explicação. Status alterado para Reagendado, activeCount:false, mantido no dia 01/12 só para auditoria, aguardando nova data. Demais dias da repostagem conferidos integralmente dia a dia contra o array publicado — nenhuma outra divergência encontrada. (4) AGENDA TC GOIÂNIA: repostagem completa integral 'DEZEMBRO 2026' de Luana Melo fixada no grupo (reconfirmada hoje às 09:45 e 13:37, idêntica nas duas leituras) conferida dia a dia contra o array publicado — texto corresponde integralmente, porém a inspeção visual da mensagem fixada (necessária pois a extração de texto simples perde os emojis ✅) revelou 3 marcações de confirmação (✅) ainda não refletidas no dashboard: Hélio Gonçalves Batista Jr (dia 02/12, id 3138), Paulo Roberto da Silva (dia 12/12, id 3123) e João Tielles (dia 16/12, id 3169) — todos alterados de Agendado para Confirmado. A pendência/alerta de Hemerson Rodrigues dos Santos (dia 18/12, id 3128), que segue ausente de toda a repostagem sem nenhuma mensagem curta explícita de justificativa (mesmo padrão do caso Raphael Souza), foi RECONFIRMADA nesta verificação — PushNotification disparado novamente para Karina em tempo real (14:22), mesmo já tendo sido disparado na verificação anterior de hoje às 09:57, conforme regra explícita do skill de sempre alertar pendências reconfirmadas. Registro mantido Agendado por precaução. PENDÊNCIA NOVA REGISTRADA (não resolvida nesta execução): o grupo 'AGENDA TC BOTAFOGO DEZEMBRO 26' (leitura antecipada de Botafogo para Dezembro) mostra, em mensagens de hoje (11:18 'Incluindo dia 17 com 2' e repostagem associada, e 13:50 'Retirado paciente do dia 05. Disse que vai ter uma viagem a trabalho e vai precisar remarcar' — referente a Edmar Laurente), pacientes nos dias 04, 05, 09, 10 e 17/12 que não constam no array surgeriesDezembro atual (Mauro Fabiano e José Carlos de Barros no dia 04; Emerson Eugênio e Edmar Laurente no dia 05, este último agora retirado; Jackson Luan e Wesley Roque no dia 09; dia 10 vazio; e ao menos 1 paciente adicional no dia 17 além de Michael Bezerra já cadastrado, conforme 'Incluindo dia 17 com 2'). A repostagem completa está truncada por 'Ler mais' no WhatsApp Web e não foi expandida nesta verificação por prudência (risco de erro de transcrição/duplicidade sem leitura integral) — fica registrada como pendência para uma verificação dedicada que expanda a mensagem completa e sincronize esses dias com segurança. Validação antes de publicar: extraído e validado com new Function() o bloco <script> completo (sem erro de sintaxe); conferida ausência de id duplicado nos arrays alterados (surgeriesBarraDezembro, surgeriesGoianiaDezembro, salesReports) cobrindo os dois estilos de grafia (com e sem aspas nas chaves); conferido que todo registro Reagendado/Cancelado do mês corrente tem activeCount:false; conferido closedTransplante(4) <= closed(5) no novo salesReport. Publicado via editor web do GitHub (CodeMirror)."},
@@ -2906,13 +2965,15 @@ function salesReportsInMonth(year, monthIdx){
 // do mês e só chega a 100% se a meta diária for batida em todos os dias úteis do mês inteiro.
 function monthlySalesCapacity(year, monthIdx, daysInMonth){
   const businessDays = salesBusinessDaysInMonth(year, monthIdx, daysInMonth).length;
+  const firstKey = `${year}-${String(monthIdx+1).padStart(2,'0')}-01`;
+  const g = branchGoalsFor(firstKey);
   return {
     businessDays,
-    total: businessDays * DAILY_SALES_GOAL,
+    total: businessDays * dailyGoalFor(firstKey),
     branches: {
-      Botafogo: businessDays * BRANCH_GOALS.Botafogo,
-      Barra: businessDays * BRANCH_GOALS.Barra,
-      "Goiânia": businessDays * BRANCH_GOALS["Goiânia"]
+      Botafogo: businessDays * g.Botafogo,
+      Barra: businessDays * g.Barra,
+      "Goiânia": businessDays * g["Goiânia"]
     }
   };
 }
@@ -2948,6 +3009,27 @@ function renderVendasKPIsGeneric(elId, year, monthIdx, daysInMonth){
     capacityKpiHtml(branchTotals.Barra, cap.branches.Barra, "Meta Barra", "purple") +
     capacityKpiHtml(branchTotals["Goiânia"], cap.branches["Goiânia"], "Meta Goiânia", "purple");
   document.getElementById(elId).innerHTML = html;
+}
+// Quadro de metas diárias por closer (a partir de dezembro/2026): meta do dia, vendas de hoje e acumulado do mês
+// (atingido / meta × dias úteis do mês inteiro), no mesmo formato dos cards de capacidade.
+function renderVendasCloserGoalsGeneric(elId, year, monthIdx, daysInMonth){
+  const el = document.getElementById(elId); if(!el) return;
+  const prefix = `${year}-${String(monthIdx+1).padStart(2,'0')}`;
+  const goals = closerGoalsFor(prefix+'-01'); if(!goals){ el.innerHTML=''; return; }
+  const businessDays = salesBusinessDaysInMonth(year, monthIdx, daysInMonth).length;
+  const byDate = computeSalesDaily();
+  const todayKey = TODAY.startsWith(prefix) ? TODAY : null;
+  const monthTotals = {};
+  salesReportsInMonth(year, monthIdx).forEach(r=>{ const k = closerKeyOf(r.closer); if(k) monthTotals[k] = (monthTotals[k]||0) + r.closedTransplante; });
+  const card = c => {
+    const cap = c.goal * businessDays, got = monthTotals[c.key]||0;
+    const pct = cap>0 ? Math.round(got/cap*100) : 0;
+    const pctCls = pct>=100 ? 'pct-hit' : pct>=70 ? 'pct-warn' : 'pct-miss';
+    const todayVal = todayKey && byDate[todayKey] && byDate[todayKey].closers ? (byDate[todayKey].closers[c.key]||0) : 0;
+    const todayTxt = todayKey ? ` · hoje ${todayVal}/${c.goal}` : '';
+    return `<div class="kpi c-purple" title="${c.label} (${c.branch}): meta de ${c.goal} venda(s) de transplante por dia útil — ${got} de ${cap} no mês"><div class="v">${got}/${cap}</div><div class="l">${c.label} — ${c.goal}/dia (${c.branch})${todayTxt}</div><span class="kpi-pct ${pctCls}">${pct}%</span></div>`;
+  };
+  el.innerHTML = goals.map(card).join('');
 }
 function renderVendasHeatmapGeneric(elId, year, monthIdx, daysInMonth){
   const byDate = computeSalesDaily();
@@ -2988,10 +3070,12 @@ function renderVendasHeatmapGeneric(elId, year, monthIdx, daysInMonth){
       const st = salesDayStatus(key, byDate);
       weekTotal += st.total;
       const cls = 's-'+st.status;
-      const breakdown = `Botafogo ${st.branches.Botafogo}/${BRANCH_GOALS.Botafogo} · Barra ${st.branches.Barra}/${BRANCH_GOALS.Barra} · Goiânia ${st.branches["Goiânia"]}/${BRANCH_GOALS["Goiânia"]}`;
+      const bfSplit = st.closerGoals ? ` (João Pedro ${st.closers.jp||0}/2 · Assucena ${st.closers.assucena||0}/2)` : '';
+      const breakdown = `Botafogo ${st.branches.Botafogo}/${st.goals.Botafogo}${bfSplit} · Barra ${st.branches.Barra}/${st.goals.Barra} · Goiânia ${st.branches["Goiânia"]}/${st.goals["Goiânia"]}`;
       return `<div class="heat-cell ${cls}" title="${dLabel}: ${st.total} venda(s) — ${breakdown}"><span class="d">${d}</span><span class="c">${st.total}</span></div>`;
     }).join('');
-    const weekTarget = weekBusinessDays * DAILY_SALES_GOAL;
+    const monthDailyGoal = dailyGoalFor(`${monthKeyPrefix}-01`);
+    const weekTarget = weekBusinessDays * monthDailyGoal;
     // Semana "concluída" = o último dia útil dela já passou (é anterior a hoje). Se o último dia é hoje, a semana
     // ainda está em andamento (o dia de hoje pode receber mais vendas até o fim do expediente).
     const weekConcluded = weekLastDay!==null && `${monthKeyPrefix}-${String(weekLastDay).padStart(2,'0')}` < TODAY;
@@ -3000,7 +3084,7 @@ function renderVendasHeatmapGeneric(elId, year, monthIdx, daysInMonth){
     if(weekTotal >= weekTarget){ metaCls='meta-hit'; metaSub='meta batida! 🎉'; }
     else if(weekConcluded){ metaCls='meta-miss'; metaSub='meta não batida'; }
     else { metaCls='meta-warn'; metaSub='em andamento'; }
-    const metaCell = `<div class="week-meta ${metaCls}" title="Meta da semana: ${weekTarget} vendas (6/dia × ${weekBusinessDays} dia(s) útil(eis))"><span class="meta-line">${weekTotal}/${weekTarget}</span><span class="meta-sub">${metaSub}</span></div>`;
+    const metaCell = `<div class="week-meta ${metaCls}" title="Meta da semana: ${weekTarget} vendas (${monthDailyGoal}/dia × ${weekBusinessDays} dia(s) útil(eis))"><span class="meta-line">${weekTotal}/${weekTarget}</span><span class="meta-sub">${metaSub}</span></div>`;
     let rowClass = 'heatmap-row';
     let tag = '';
     if(w===currentWeekIdx){ rowClass += ' current-week'; tag = '<div class="tag">Atual</div>'; }
@@ -3011,8 +3095,13 @@ function renderVendasHeatmapGeneric(elId, year, monthIdx, daysInMonth){
 function renderVendasDetailGeneric(elId, year, monthIdx, daysInMonth){
   const byDate = computeSalesDaily();
   const branchCell = (st,b) => {
-    const val = st.branches[b]||0, goal = BRANCH_GOALS[b];
-    return `<span class="branch-pill ${val>=goal?'ok':'miss'}">${val}/${goal}</span>`;
+    const val = st.branches[b]||0, goal = st.goals[b];
+    let html = `<span class="branch-pill ${val>=goal?'ok':'miss'}">${val}/${goal}</span>`;
+    if(st.closerGoals && b==='Botafogo'){
+      const jp = st.closers.jp||0, as = st.closers.assucena||0;
+      html += `<div class="closer-split"><span class="branch-pill ${jp>=2?'ok':'miss'}">JP ${jp}/2</span><span class="branch-pill ${as>=2?'ok':'miss'}">Assucena ${as}/2</span></div>`;
+    }
+    return html;
   };
   let rows = '';
   salesBusinessDaysSoFar(year, monthIdx, daysInMonth).forEach(d=>{
@@ -3020,9 +3109,10 @@ function renderVendasDetailGeneric(elId, year, monthIdx, daysInMonth){
     const st = salesDayStatus(key, byDate);
     const dLabel = new Date(year,monthIdx,d).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',weekday:'short'});
     const statusLabel = st.status==='green' ? '<span class="chip st-confirmado">Meta batida</span>' : st.status==='yellow' ? '<span class="chip st-reagendado">Parcial</span>' : '<span class="chip st-cancelado">Sem vendas</span>';
-    const missingText = st.missingTotal===0 ? '<span class="sales-ok">Nenhuma — meta completa</span>' :
-      '<span class="sales-missing">' + Object.keys(st.missing).map(b=>`${b} (faltam ${st.missing[b]})`).join(', ') + '</span>';
-    rows += `<tr><td>${dLabel}</td><td>${branchCell(st,'Botafogo')}</td><td>${branchCell(st,'Barra')}</td><td>${branchCell(st,'Goiânia')}</td><td><strong>${st.total}/${DAILY_SALES_GOAL}</strong></td><td>${statusLabel}</td><td>${missingText}</td></tr>`;
+    const closerMissing = st.closerGoals ? st.closerGoals.filter(c=>c.branch==='Botafogo').map(c=>({label:c.label, gap:Math.max(0, c.goal-(st.closers[c.key]||0))})).filter(x=>x.gap>0) : [];
+    const missingText = (st.missingTotal===0 && closerMissing.length===0) ? '<span class="sales-ok">Nenhuma — meta completa</span>' :
+      '<span class="sales-missing">' + Object.keys(st.missing).map(b=>`${b} (faltam ${st.missing[b]})`).concat(closerMissing.map(x=>`${x.label} (faltam ${x.gap})`)).join(', ') + '</span>';
+    rows += `<tr><td>${dLabel}</td><td>${branchCell(st,'Botafogo')}</td><td>${branchCell(st,'Barra')}</td><td>${branchCell(st,'Goiânia')}</td><td><strong>${st.total}/${st.dailyGoal}</strong></td><td>${statusLabel}</td><td>${missingText}</td></tr>`;
   });
   document.getElementById(elId).innerHTML = rows || '<tr><td colspan="7" class="empty-note">Sem dados no período.</td></tr>';
 }
@@ -3049,16 +3139,22 @@ function renderVendasChartsGeneric(suffix, year, monthIdx, daysInMonth){
     const st = salesDayStatus(key, byDate);
     labels.push(new Date(year,monthIdx,d).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}));
     totals.push(st.total);
-    metaLine.push(DAILY_SALES_GOAL);
+    metaLine.push(st.dailyGoal);
   });
+  const metaLabel = `Meta (${dailyGoalFor(`${year}-${String(monthIdx+1).padStart(2,'0')}-01`)}/dia)`;
   chartRefs['vendasDia'+suffix] = new Chart(document.getElementById('chartVendasDia'+suffix), {
     data:{labels, datasets:[
       {type:'bar', label:'Transplantes fechados', data:totals, backgroundColor:'#22c55e', borderRadius:4},
-      {type:'line', label:'Meta (6/dia)', data:metaLine, borderColor:'#ef4444', borderWidth:2, pointRadius:0, fill:false}
+      {type:'line', label:metaLabel, data:metaLine, borderColor:'#ef4444', borderWidth:2, pointRadius:0, fill:false}
     ]},
     options:baseOpts(false)});
 }
 function renderVendas(){
+  renderVendasKPIsGeneric('vendasKpiRowDezembro', 2026, 11, 31);
+  renderVendasCloserGoalsGeneric('vendasCloserGoalsDezembro', 2026, 11, 31);
+  renderVendasHeatmapGeneric('vendasHeatmapDezembro', 2026, 11, 31);
+  renderVendasDetailGeneric('vendasDetailBodyDezembro', 2026, 11, 31);
+
   renderVendasKPIsGeneric('vendasKpiRowNovembro', 2026, 10, 30);
   renderVendasHeatmapGeneric('vendasHeatmapNovembro', 2026, 10, 30);
   renderVendasDetailGeneric('vendasDetailBodyNovembro', 2026, 10, 30);
@@ -3068,6 +3164,7 @@ function renderVendas(){
   renderVendasDetailGeneric('vendasDetailBodyOutubro', 2026, 9, 31);
 
   destroyCharts();
+  renderVendasChartsGeneric('Dezembro', 2026, 11, 31);
   renderVendasChartsGeneric('Novembro', 2026, 10, 30);
   renderVendasChartsGeneric('Outubro', 2026, 9, 31);
 }
@@ -3141,7 +3238,7 @@ document.getElementById('themeBtn').addEventListener('click', ()=>{
   document.getElementById('themeBtn').textContent = dark ? '☀️' : '🌙';
   localStorage.setItem('tc-theme', dark ? 'dark':'light');
   if(document.getElementById('tab-indicadores').style.display!=='none') renderCharts();
-  if(document.getElementById('tab-vendas').style.display!=='none'){ destroyCharts(); renderVendasChartsGeneric('Novembro', 2026, 10, 30); renderVendasChartsGeneric('Outubro', 2026, 9, 31); }
+  if(document.getElementById('tab-vendas').style.display!=='none'){ destroyCharts(); renderVendasChartsGeneric('Dezembro', 2026, 11, 31); renderVendasChartsGeneric('Novembro', 2026, 10, 30); renderVendasChartsGeneric('Outubro', 2026, 9, 31); }
 });
 if(localStorage.getItem('tc-theme')==='dark'){ document.body.classList.add('dark'); document.getElementById('themeBtn').textContent='☀️'; }
 
